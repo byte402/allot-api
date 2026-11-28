@@ -1,11 +1,12 @@
 {
   "name": "allot-api",
-  "version": "4.3.1",
+  "version": "4.4.0",
   "private": true,
   "type": "module",
   "description": "Allot sample x402 API: live Robinhood Chain data, paid per call in USDG",
   "license": "MIT",
   "dependencies": {
-    "@netlify/blobs": "^11.1.12"
+    "@netlify/blobs": "^11.1.12",
+    "viem": "^2.21.0"
   }
 }

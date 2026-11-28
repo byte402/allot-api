@@ -32,6 +32,14 @@ x402 v2 `exact` on USDG with `extra.settlement: "payer"`:
 
 The server never holds a private key or funds.
 
+## The answer goes to the one who paid
+
+Since 4.4.0 a settled transaction alone is not enough: the wallet that sent the settlement transaction must also sign `requesterMessage(resource, tx)` and send it as `payload.requesterSignature`. Someone who only saw the transaction hash cannot claim the answer. allot-connector 0.3.0 does this for you.
+
+## Where payments go
+
+The live API's `PAY_TO` is an Allot Split, `0x0849964df3e573616a6fbb839dd33dbf17b45c2f` (verified on Sourcify): 80% operations, 20% buys and burns ALLOT. Approve that address as a payee for your AI.
+
 ## Deploy
 
 ### Netlify (deploys straight from GitHub)

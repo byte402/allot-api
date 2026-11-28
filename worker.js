@@ -12,7 +12,7 @@
 // optional: GIT_COMMIT (the commit of github.com/byte402/allot-api this code was copied from, shown at /version)
 const RPC = "https://rpc.mainnet.chain.robinhood.com", KYBER = "https://aggregator-api.kyberswap.com/robinhood/api/v1";
 const USDG = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
-const VERSION = "4.3.1", SOURCE = "https://github.com/byte402/allot-api";
+const VERSION = "4.4.0", SOURCE = "https://github.com/byte402/allot-api";
 const UA = `allot-api/${VERSION} (+https://allot.dev)`;
 const T_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const T_AUTH_USED = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5";
@@ -39,8 +39,12 @@ async function hmacHex(secret, msg) { const k = await crypto.subtle.importKey("r
 async function offer(env, resource, price) {
   const expires = Math.floor(Date.now() / 1000) + 300, nonce = await hmacHex(env.CHALLENGE_SECRET, `${resource}|${expires}`);
   return { scheme: "exact", network: "eip155:4663", amount: price.toString(), asset: USDG, payTo: env.PAY_TO, maxTimeoutSeconds: 300, resource,
-    extra: { name: "Global Dollar", version: "1", settlement: "payer", nonce, expires } };
+    extra: { name: "Global Dollar", version: "1", settlement: "payer", nonce, expires,
+      requester: "after settling, sign requesterMessage(resource, tx) with the wallet that sent the settlement tx and add it as payload.requesterSignature" } };
 }
+
+// The message the settlement tx sender signs to prove the answer goes to the one who paid, not to anyone who saw the tx hash.
+export const requesterMessage = (resource, tx) => `allot-x402 payment\nresource: ${resource}\ntx: ${String(tx).toLowerCase()}`;
 
 // verify a settled payment from its receipt logs. Exported for tests.
 export async function verifyPayment(env, resource, header, getReceipt, price = 10000n) {
@@ -57,6 +61,13 @@ export async function verifyPayment(env, resource, header, getReceipt, price = 1
   const used = logs.some((l) => l.topics[0] === T_AUTH_USED && lower(l.topics[1]) === topicAddr(a.from) && lower(l.topics[2]) === lower(a.nonce));
   if (!paid) return "no USDG transfer to this API in that transaction";
   if (!used) return "that transaction did not use this API's nonce";
+  // bind the answer to the payer: whoever presents the tx must also sign as the wallet that sent it
+  if (env.__recover) {
+    const sig = p.payload?.requesterSignature;
+    if (!sig || !/^0x[0-9a-fA-F]{130}$/.test(sig)) return "missing requesterSignature: sign requesterMessage(resource, tx) with the wallet that sent the settlement tx (update allot-connector). Your payment is not used yet";
+    let signer; try { signer = await env.__recover(requesterMessage(resource, tx), sig); } catch { return "requesterSignature could not be read. Your payment is not used yet"; }
+    if (lower(signer) !== lower(rc.from)) return "requesterSignature is not from the wallet that sent the settlement tx";
+  }
   return null;
 }
 
